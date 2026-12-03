@@ -237,16 +237,21 @@ class _FuelHomeState extends State<FuelHome> {
 
 class BrasilApi {
   static const _base = 'https://brasilapi.com.br/api/fipe';
-  static Future<List<Map<String, dynamic>>> brands() async {
-    final response = await http.get(Uri.parse('$_base/marcas/v1/carros'));
-    if (response.statusCode != 200) throw Exception('Não foi possível carregar as marcas.');
+  static Future<List<Map<String, dynamic>>> brands({http.Client? client}) async {
+    final uri = Uri.parse('$_base/marcas/v1/carros');
+    final response = await (client == null ? http.get(uri) : client.get(uri));
+    if (response.statusCode != 200) {
+      throw Exception('API error HTTP ${response.statusCode}: ${response.body}');
+    }
     return (jsonDecode(response.body) as List).cast<Map<String, dynamic>>();
   }
-  static Future<List<Map<String, dynamic>>> models(String code) async {
-    final response = await http.get(Uri.parse('$_base/marcas/v1/carros/$code/modelos'));
-    if (response.statusCode != 200) throw Exception('Não foi possível carregar os modelos.');
-    final result = jsonDecode(response.body) as Map<String, dynamic>;
-    return (result['modelos'] as List).cast<Map<String, dynamic>>();
+  static Future<List<Map<String, dynamic>>> models(String code, {http.Client? client}) async {
+    final uri = Uri.parse('$_base/veiculos/v1/carros/$code');
+    final response = await (client == null ? http.get(uri) : client.get(uri));
+    if (response.statusCode != 200) {
+      throw Exception('API error HTTP ${response.statusCode}: ${response.body}');
+    }
+    return (jsonDecode(response.body) as List).cast<Map<String, dynamic>>();
   }
 }
 
@@ -273,7 +278,7 @@ class _VehicleDialogState extends State<VehicleDialog> {
   Future<void> _selectBrand(Map<String, dynamic>? value) async {
     setState(() { brand = value; model = null; models = []; loadingModels = value != null; error = null; });
     if (value == null) return;
-    try { final result = await BrasilApi.models(value['codigo'].toString());
+    try { final result = await BrasilApi.models(value['valor'].toString());
       if (mounted) setState(() { models = result; loadingModels = false; }); }
     catch (e) { if (mounted) setState(() { error = e.toString(); loadingModels = false; }); }
   }
@@ -292,7 +297,7 @@ class _VehicleDialogState extends State<VehicleDialog> {
       if (loadingModels) const LinearProgressIndicator()
       else DropdownButtonFormField<Map<String, dynamic>>(
         initialValue: model, isExpanded: true, decoration: const InputDecoration(labelText: 'Modelo'),
-        items: models.map((item) => DropdownMenuItem(value: item, child: Text(item['nome']))).toList(),
+        items: models.map((item) => DropdownMenuItem(value: item, child: Text(item['modelo']))).toList(),
         onChanged: models.isEmpty ? null : (value) => setState(() => model = value),
         validator: (_) => model == null ? 'Selecione um modelo' : null),
       TextFormField(controller: _year, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Ano'), validator: _required),
@@ -302,7 +307,7 @@ class _VehicleDialogState extends State<VehicleDialog> {
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
       FilledButton(onPressed: () {
         if (_form.currentState!.validate()) {
-          Navigator.pop(context, Vehicle(brand: brand!['nome'], model: model!['nome'],
+          Navigator.pop(context, Vehicle(brand: brand!['nome'], model: model!['modelo'],
             year: _year.text.trim(), engine: _engine.text.trim()));
         }
       }, child: const Text('Salvar'))],
